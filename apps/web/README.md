@@ -54,7 +54,7 @@ src/
 │       ├── TaskBoard.tsx        # client component, orchestration
 │       ├── TaskColumn.tsx       # colonne + compteur
 │       ├── TaskCard.tsx         # carte, priorité, membre, actions
-│       ├── TaskFilters.tsx      # recherche + filtres
+│       ├── TaskFilters.tsx      # recherche + filtres (statut, membre)
 │       ├── TaskFormDialog.tsx   # création / édition + validation
 │       ├── DeleteTaskDialog.tsx # confirmation de suppression
 │       ├── BoardLoading.tsx     # skeleton
@@ -72,14 +72,17 @@ src/
 ## État et sélecteurs
 
 `useTaskStore` contient **une seule source de vérité** : `tasks` et `users`.
-Les filtres (`search`, `assigneeId`) sont stockés, mais les listes filtrées sont
-calculées à la volée :
+Les filtres (`search`, `assigneeId`, `status`) sont stockés, mais les listes
+filtrées sont calculées à la volée :
 
-- `selectFilteredTasks(state)` applique la recherche et le filtre membre.
+- `selectFilteredTasks(state)` applique la recherche, le filtre membre et le
+  filtre de statut.
 - `selectTasksByStatus(tasks, status)` répartit les tâches dans les colonnes.
+- `selectStatusCounts(state)` compte les tâches par statut pour les filtres
+  actifs (recherche + membre), sans tenir compte du statut sélectionné.
 - `selectEditingTask(state)` retrouve la tâche éditée.
 - `TaskBoard` combine `selectFilteredTasks` avec `useShallow` pour éviter les
-  rendus inutiles.
+  rendus inutiles et n'affiche que la colonne du statut sélectionné.
 
 Aucune liste dérivée (`todoTasks`, `filteredTasks`, etc.) n'est dupliquée dans
 le store.
@@ -109,9 +112,12 @@ npm run lint
 npm run build
 ```
 
-- `src/store/task.store.test.ts` : mise à jour optimiste, rollback et sélecteurs.
+- `src/store/task.store.test.ts` : mise à jour optimiste, rollback et sélecteurs
+  (recherche, membre, statut).
 - `src/components/board/TaskCard.test.tsx` : titre, priorité, membre affecté,
   état sans membre, changement de statut.
+- `src/components/board/TaskFilters.test.tsx` : compteurs par statut, filtre de
+  statut et réinitialisation.
 - L'API est mockée dans les tests de store : aucune base ni serveur requis.
 
 ---

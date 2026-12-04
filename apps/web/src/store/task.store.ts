@@ -36,6 +36,7 @@ export interface TaskStore {
   // Filtres.
   setSearch: (search: string) => void;
   setAssigneeFilter: (assigneeId: string | null) => void;
+  setStatusFilter: (status: TaskStatus | null) => void;
   resetFilters: () => void;
 
   // Modale.
@@ -62,7 +63,7 @@ const replaceTask = (tasks: Task[], updated: Task): Task[] =>
 export const useTaskStore = create<TaskStore>((set, get) => ({
   tasks: [],
   users: [],
-  filters: { search: '', assigneeId: null },
+  filters: { search: '', assigneeId: null, status: null },
   isModalOpen: false,
   editingTaskId: null,
   isDeletingId: null,
@@ -133,8 +134,12 @@ export const useTaskStore = create<TaskStore>((set, get) => ({
     set((state) => ({ filters: { ...state.filters, assigneeId } }));
   },
 
+  setStatusFilter: (status) => {
+    set((state) => ({ filters: { ...state.filters, status } }));
+  },
+
   resetFilters: () => {
-    set({ filters: { search: '', assigneeId: null } });
+    set({ filters: { search: '', assigneeId: null, status: null } });
   },
 
   openCreateModal: () => {
@@ -277,21 +282,54 @@ export const useTaskStore = create<TaskStore>((set, get) => ({
 }));
 
 /**
+ * Prédicat commun : recherche par titre + membre affecté.
+ * Le statut est traité à part pour pouvoir compter les tâches de chaque
+ * colonne sans tenir compte du filtre de statut.
+ */
+function matchesSearchAndAssignee(
+  task: Task,
+  filters: TaskFilters,
+): boolean {
+  const search = filters.search.trim().toLowerCase();
+  const matchesSearch = !search || task.title.toLowerCase().includes(search);
+  const matchesAssignee =
+    !filters.assigneeId || task.assigneeId === filters.assigneeId;
+
+  return matchesSearch && matchesAssignee;
+}
+
+/**
  * Sélecteur dérivé : les tâches filtrées ne sont jamais stockées.
  * Le composant doit l'utiliser avec `useShallow` pour stabiliser le tableau.
  */
 export function selectFilteredTasks(state: TaskStore): Task[] {
-  const search = state.filters.search.trim().toLowerCase();
+  return state.tasks.filter(
+    (task) =>
+      matchesSearchAndAssignee(task, state.filters) &&
+      (!state.filters.status || task.status === state.filters.status),
+  );
+}
 
-  return state.tasks.filter((task) => {
-    const matchesSearch =
-      !search || task.title.toLowerCase().includes(search);
-    const matchesAssignee =
-      !state.filters.assigneeId ||
-      task.assigneeId === state.filters.assigneeId;
+/**
+ * Sélecteur dérivé : nombre de tâches par statut pour les filtres actifs
+ * (recherche + membre), afin d'afficher des compteurs cohérents.
+ */
+export function selectStatusCounts(
+  state: TaskStore,
+): Record<TaskStatus, number> {
+  const counts: Record<TaskStatus, number> = {
+    TODO: 0,
+    IN_PROGRESS: 0,
+    DONE: 0,
+  };
 
-    return matchesSearch && matchesAssignee;
+  state.tasks.forEach((task) => {
+    if (matchesSearchAndAssignee(task, state.filters)) {
+      counts[task.status] += 1;
+    }
   });
+
+  return counts;
 }
 
 export function selectTasksByStatus(

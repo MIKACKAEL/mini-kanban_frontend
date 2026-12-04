@@ -7,7 +7,7 @@ import {
   selectTasksByStatus,
   useTaskStore,
 } from '@/store/task.store';
-import { TASK_STATUSES } from '@/types/task.types';
+import { STATUS_LABELS, TASK_STATUSES } from '@/types/task.types';
 import { BoardEmpty } from './BoardEmpty';
 import { BoardLoading } from './BoardLoading';
 import { DeleteTaskDialog } from './DeleteTaskDialog';
@@ -27,19 +27,32 @@ export function TaskBoard() {
     (state) => state.openCreateModal,
   );
   const clearError = useTaskStore((state) => state.clearError);
+  const statusFilter = useTaskStore((state) => state.filters.status);
+  const resetFilters = useTaskStore((state) => state.resetFilters);
 
   useEffect(() => {
     void initialize();
   }, [initialize]);
 
+  // Lorsqu'un statut est sélectionné, seule sa colonne reste visible.
   const columns = useMemo(
     () =>
-      TASK_STATUSES.map((status) => ({
+      (statusFilter ? [statusFilter] : TASK_STATUSES).map((status) => ({
         status,
         tasks: selectTasksByStatus(filteredTasks, status),
       })),
-    [filteredTasks],
+    [filteredTasks, statusFilter],
   );
+
+  const filteredLabel = `${filteredTasks.length} tâche${
+    filteredTasks.length > 1 ? 's' : ''
+  }`;
+  const resultSummary =
+    filteredTasks.length === tasks.length
+      ? `${filteredLabel} dans le tableau`
+      : `${filteredLabel} affichée${
+          filteredTasks.length > 1 ? 's' : ''
+        } sur ${tasks.length}`;
 
   return (
     <div className="min-h-screen bg-slate-100">
@@ -83,12 +96,33 @@ export function TaskBoard() {
 
         {isLoading && tasks.length === 0 ? (
           <BoardLoading />
+        ) : tasks.length === 0 ? (
+          <BoardEmpty onCreate={openCreateModal} />
+        ) : filteredTasks.length === 0 ? (
+          <BoardEmpty
+            variant="no-results"
+            onCreate={resetFilters}
+            title="Aucune tâche ne correspond aux filtres"
+            description="Modifiez la recherche, le membre ou le statut sélectionné, ou réinitialisez les filtres."
+            actionLabel="Réinitialiser les filtres"
+          />
         ) : (
           <>
-            {tasks.length === 0 ? (
-              <BoardEmpty onCreate={openCreateModal} />
-            ) : null}
-            <div className="grid gap-4 md:grid-cols-3">
+            <p
+              role="status"
+              aria-live="polite"
+              className="text-xs font-medium text-slate-500"
+            >
+              {resultSummary}
+              {statusFilter
+                ? ` · Colonne « ${STATUS_LABELS[statusFilter]} »`
+                : ''}
+            </p>
+            <div
+              className={
+                statusFilter ? 'grid gap-4' : 'grid gap-4 md:grid-cols-3'
+              }
+            >
               {columns.map((column) => (
                 <TaskColumn
                   key={column.status}

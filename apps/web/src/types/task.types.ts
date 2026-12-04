@@ -37,6 +37,7 @@ export interface Task {
 export interface TaskFilters {
   search: string;
   assigneeId: string | null;
+  status: TaskStatus | null;
 }
 
 export interface CreateTaskInput {

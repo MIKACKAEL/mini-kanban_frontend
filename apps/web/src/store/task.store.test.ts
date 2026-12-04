@@ -17,7 +17,11 @@ vi.mock('@/lib/api-client', () => ({
   ApiError: class ApiError extends Error {},
 }));
 
-import { selectFilteredTasks, useTaskStore } from './task.store';
+import {
+  selectFilteredTasks,
+  selectStatusCounts,
+  useTaskStore,
+} from './task.store';
 
 function buildTask(overrides: Partial<Task> = {}): Task {
   return {
@@ -39,7 +43,7 @@ beforeEach(() => {
   useTaskStore.setState({
     tasks: [],
     users: [],
-    filters: { search: '', assigneeId: null },
+    filters: { search: '', assigneeId: null, status: null },
     isModalOpen: false,
     editingTaskId: null,
     isDeletingId: null,
@@ -104,7 +108,7 @@ describe('task store', () => {
     expect(selectFilteredTasks(useTaskStore.getState())).toHaveLength(2);
 
     useTaskStore.setState({
-      filters: { search: 'api', assigneeId: null },
+      filters: { search: 'api', assigneeId: null, status: null },
     });
 
     expect(
@@ -112,11 +116,62 @@ describe('task store', () => {
     ).toEqual(['a']);
 
     useTaskStore.setState({
-      filters: { search: '', assigneeId: 'u1' },
+      filters: { search: '', assigneeId: 'u1', status: null },
     });
 
     expect(
       selectFilteredTasks(useTaskStore.getState()).map((task) => task.id),
     ).toEqual(['a']);
+  });
+
+  it('filtre par statut et compte les tâches de chaque colonne', () => {
+    useTaskStore.setState({
+      tasks: [
+        buildTask({ id: 'a', status: 'TODO' }),
+        buildTask({ id: 'b', status: 'IN_PROGRESS' }),
+        buildTask({ id: 'c', status: 'DONE' }),
+        buildTask({ id: 'd', status: 'DONE', assigneeId: 'u1' }),
+      ],
+      filters: { search: '', assigneeId: null, status: 'DONE' },
+    });
+
+    expect(
+      selectFilteredTasks(useTaskStore.getState()).map((task) => task.id),
+    ).toEqual(['c', 'd']);
+
+    // Les compteurs ignorent le filtre de statut pour rester informatifs.
+    expect(selectStatusCounts(useTaskStore.getState())).toEqual({
+      TODO: 1,
+      IN_PROGRESS: 1,
+      DONE: 2,
+    });
+
+    useTaskStore.setState({
+      filters: { search: '', assigneeId: 'u1', status: 'DONE' },
+    });
+
+    expect(
+      selectFilteredTasks(useTaskStore.getState()).map((task) => task.id),
+    ).toEqual(['d']);
+    expect(selectStatusCounts(useTaskStore.getState())).toEqual({
+      TODO: 0,
+      IN_PROGRESS: 0,
+      DONE: 1,
+    });
+  });
+
+  it('modifie et réinitialise le filtre de statut', () => {
+    useTaskStore.getState().setStatusFilter('IN_PROGRESS');
+
+    expect(useTaskStore.getState().filters.status).toBe('IN_PROGRESS');
+
+    useTaskStore.getState().setSearch('api');
+    useTaskStore.getState().resetFilters();
+
+    expect(useTaskStore.getState().filters).toEqual({
+      search: '',
+      assigneeId: null,
+      status: null,
+    });
   });
 });
