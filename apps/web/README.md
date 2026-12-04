@@ -1,36 +1,147 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Frontend Mini Kanban — Next.js / React / Zustand
 
-## Getting Started
+Interface utilisateur du test technique Mini Kanban. Elle consomme réellement
+l'API NestJS (aucune donnée statique ne remplace les appels HTTP) et centralise
+l'état dans un store Zustand typé.
 
-First, run the development server:
+---
+
+## Stack
+
+- Next.js 16 (App Router, Turbopack)
+- React 19 + TypeScript
+- Zustand 5 (actions typées + sélecteurs dérivés)
+- Tailwind CSS 4
+- Vitest + Testing Library (jsdom)
+
+---
+
+## Démarrage
 
 ```bash
+npm install
+cp .env.exemple .env
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+# http://localhost:3000
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+> **Docker** : depuis la racine du dépôt backend, `docker compose up --build`
+> démarre PostgreSQL, l'API et ce frontend (`http://localhost:3000`). Voir la
+> section « Lancement avec Docker » du
+> [README global](../../../mini-kanban_backend/README.md#11-lancement-avec-docker).
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+Variable d'environnement :
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+| Variable | Exemple |
+|---|---|
+| `NEXT_PUBLIC_API_URL` | `http://localhost:3001` |
 
-## Learn More
+L'API backend doit tourner sur le port indiqué (voir
+`../../mini-kanban_backend/apps/api/README.md` ou le README global).
 
-To learn more about Next.js, take a look at the following resources:
+---
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## Architecture
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+```text
+src/
+├── app/
+│   ├── layout.tsx           # métadonnées + layout global
+│   ├── page.tsx             # Server Component -> TaskBoard
+│   └── globals.css
+├── components/
+│   └── board/
+│       ├── TaskBoard.tsx        # client component, orchestration
+│       ├── TaskColumn.tsx       # colonne + compteur
+│       ├── TaskCard.tsx         # carte, priorité, membre, actions
+│       ├── TaskFilters.tsx      # recherche + filtres
+│       ├── TaskFormDialog.tsx   # création / édition + validation
+│       ├── DeleteTaskDialog.tsx # confirmation de suppression
+│       ├── BoardLoading.tsx     # skeleton
+│       └── BoardEmpty.tsx       # état vide
+├── lib/
+│   └── api-client.ts        # client REST typé + erreurs
+├── store/
+│   └── task.store.ts        # Zustand + sélecteurs
+└── types/
+    └── task.types.ts        # statuts, priorités, Task, User, DTO
+```
 
-## Deploy on Vercel
+---
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+## État et sélecteurs
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+`useTaskStore` contient **une seule source de vérité** : `tasks` et `users`.
+Les filtres (`search`, `assigneeId`) sont stockés, mais les listes filtrées sont
+calculées à la volée :
+
+- `selectFilteredTasks(state)` applique la recherche et le filtre membre.
+- `selectTasksByStatus(tasks, status)` répartit les tâches dans les colonnes.
+- `selectEditingTask(state)` retrouve la tâche éditée.
+- `TaskBoard` combine `selectFilteredTasks` avec `useShallow` pour éviter les
+  rendus inutiles.
+
+Aucune liste dérivée (`todoTasks`, `filteredTasks`, etc.) n'est dupliquée dans
+le store.
+
+---
+
+## Optimistic UI et rollback
+
+`moveTask(taskId, status)` :
+
+1. sauvegarde le statut précédent ;
+2. met à jour Zustand immédiatement ;
+3. envoie `PATCH /tasks/:id/status` ;
+4. en cas d'échec, restaure le statut précédent et expose un message d'erreur.
+
+La carte propose aussi un sélecteur de statut accessible au clavier, ce qui
+permet de déplacer une tâche sans drag & drop.
+
+---
+
+## Tests
+
+```bash
+npm test          # vitest run
+npm run test:watch
+npm run lint
+npm run build
+```
+
+- `src/store/task.store.test.ts` : mise à jour optimiste, rollback et sélecteurs.
+- `src/components/board/TaskCard.test.tsx` : titre, priorité, membre affecté,
+  état sans membre, changement de statut.
+- L'API est mockée dans les tests de store : aucune base ni serveur requis.
+
+---
+
+## Choix techniques
+
+- **Next.js App Router** : la page reste un Server Component, l'interactivité est
+  isolée dans un Client Component.
+- **Zustand plutôt que Context** : moins de providers, actions typées, sélecteurs
+  faciles à tester.
+- **Client API centralisé** : une seule fonction `request()` gère les erreurs,
+  les réponses `204` et les messages de validation NestJS.
+- **Tailwind CSS** : interface responsive et cohérente sans CSS global complexe.
+- **Validation client + serveur** : le formulaire bloque les titres vides ou trop
+  longs, l'API reste l'autorité finale.
+
+---
+
+## Limites et améliorations futures
+
+- Pas de drag & drop `dnd-kit` (bonus facultatif) : déplacement via sélecteur.
+- Filtrage côté client (volume faible) ; l'API expose néanmoins les mêmes
+  filtres pour une future pagination serveur.
+- Pas de persistance des filtres dans l'URL ni de mode sombre dédié.
+- Pas de tests E2E navigateur (Playwright) ; couverture store + composant.
+
+---
+
+## Utilisation d'outils IA
+
+Une assistance IA a été utilisée pour structurer les composants, le store et la
+documentation. Chaque fichier a été relu, adapté et validé par `npm test`,
+`npm run lint` et `npm run build`.

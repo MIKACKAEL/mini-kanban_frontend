@@ -1,0 +1,12 @@
+node_modules
+.next
+coverage
+.git
+.gitignore
+*.log
+*.tsbuildinfo
+
+# Variables locales : NEXT_PUBLIC_API_URL est fourni via le build arg Docker.
+.env
+.env.*
+!.env.example
