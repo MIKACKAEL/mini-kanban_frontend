@@ -2,8 +2,27 @@
 
 FROM node:24-bookworm-slim AS deps
 WORKDIR /app
+# Même résilience réseau que l'API : `npm ci` est la seule étape qui télécharge
+# réellement les paquets, un `ECONNRESET` transitoire ne doit pas casser le build.
+ENV npm_config_fetch_retries=8 \
+    npm_config_fetch_retry_mintimeout=20000 \
+    npm_config_fetch_retry_maxtimeout=180000 \
+    npm_config_fetch_timeout=600000 \
+    npm_config_maxsockets=4 \
+    npm_config_audit=false \
+    npm_config_fund=false
 COPY package.json package-lock.json ./
-RUN npm ci
+RUN --mount=type=cache,target=/root/.npm \
+    attempt=1; \
+    until npm ci --no-audit --no-fund; do \
+        if [ "$attempt" -ge 3 ]; then \
+            echo "npm ci a échoué après ${attempt} tentatives (réseau)." >&2; \
+            exit 1; \
+        fi; \
+        attempt=$((attempt + 1)); \
+        echo "npm ci a échoué, nouvelle tentative ${attempt}/3 dans 5s..." >&2; \
+        sleep 5; \
+    done
 
 FROM node:24-bookworm-slim AS builder
 WORKDIR /app
